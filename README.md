@@ -1,6 +1,6 @@
 # 3D Mochi-Puff Live Wallpaper 🌸
 
-![3D Mochi-Puff Preview](cover.png)
+Dreamy Neon Fluffy Clockscape(cover.png)
 ## 🎬 Live Demo
 ![Mochi Live Demo](demo.gif)
 
