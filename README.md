@@ -1,6 +1,8 @@
 # 3D Mochi-Puff Live Wallpaper 🌸
 
 ![3D Mochi-Puff Preview](cover.png)
+## 🎬 Live Demo
+![Mochi Live Demo](demo.gif)
 
 An interactive **3D volumetric fur Mochi-Puff** live wallpaper for Windows, built with **Three.js** and custom **GLSL fur shaders**.
 
