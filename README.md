@@ -1,8 +1,11 @@
+![3D Mochi-Puff Banner](cover.png)
+
 # 3D Mochi-Puff Live Wallpaper 🌸
 
-![3D Mochi-Puff Preview](cover.png)
-
 An interactive **3D volumetric fur Mochi-Puff** live wallpaper for Windows, built with **Three.js** and custom **GLSL fur shaders**.
+
+## 🎬 Live Interactive Demo
+![Mochi Live Demo](demo.gif)
 
 ## ✨ Features
 - **3D Volumetric Fur Shader (50 Shells):** Silky root-to-tip gradient fur with rim lighting and crisp eye/nose parting.
