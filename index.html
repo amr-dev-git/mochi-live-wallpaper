@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>3D Mochi-Puff Live Wallpaper</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+      background: #120d1d;
+      user-select: none;
+    }
+    body.bg-0 { background: linear-gradient(180deg, #0c1026 0%, #1c1433 48%, #2e1924 100%); }
+    body.bg-1 { background: linear-gradient(180deg, #3c5d99 0%, #8699c2 42%, #f5b7c8 85%, #ffd9b3 100%); }
+    body.bg-2 { background: radial-gradient(circle at 50% 45%, #231b36 0%, #0a0810 80%); }
+    body.bg-3 { background: linear-gradient(180deg, #0d1f18 0%, #173327 55%, #1d2b1f 100%); }
+    body.bg-4 { background: linear-gradient(180deg, #090314 0%, #1c0836 58%, #2b0b3f 100%); }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #clockBox {
+      position: fixed; top: 28px; left: 50%; transform: translateX(-50%);
+      text-align: center; color: rgba(255, 255, 255, 0.92);
+      pointer-events: none; text-shadow: 0 4px 22px rgba(0,0,0,0.55);
+      transition: opacity 0.3s;
+    }
+    #clockTime { font-size: 52px; font-weight: 300; letter-spacing: 2px; line-height: 1; }
+    #clockDate { font-size: 14px; opacity: 0.85; margin-top: 4px; letter-spacing: 1px; }
+
+    #uiWrap {
+      position: fixed; bottom: 58px; right: 20px; z-index: 20;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+    }
+    #gearBtn {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(15, 12, 24, 0.55); color: #fff;
+      font-size: 17px; cursor: pointer; backdrop-filter: blur(8px);
+      opacity: 0.55; transition: opacity 0.25s, transform 0.25s;
+    }
+    #uiWrap:hover #gearBtn, #gearBtn.active { opacity: 1; }
+    #gearBtn:hover { transform: scale(1.08); }
+
+    #menu {
+      display: none; width: 255px; padding: 12px; border-radius: 16px;
+      background: rgba(14, 12, 22, 0.86); backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.18); color: #fff;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.55); font-size: 12px;
+    }
+    #menu.open { display: block; }
+    .sec-title { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #bbb; margin: 8px 0 5px; }
+    .sec-title:first-child { margin-top: 0; }
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      padding: 4px 8px; border-radius: 10px; font-size: 11px; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: #eee;
+    }
+    .chip.active { background: #ff4da6; border-color: #ff4da6; color: #111; font-weight: 700; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    .toggle {
+      padding: 3px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.12); color: #fff; cursor: pointer; font-size: 11px;
+    }
+  </style>
+</head>
+<body class="bg-0">
+  <div id="clockBox">
+    <div id="clockTime">00:00</div>
+    <div id="clockDate">Wednesday</div>
+  </div>
+
+  <div id="uiWrap">
+    <div id="menu">
+      <div class="sec-title">Background Style</div>
+      <div class="chips" id="bgChips">
+        <button class="chip active" data-bg="0">Cozy Desk</button>
+        <button class="chip" data-bg="1">Cloud Sky</button>
+        <button class="chip" data-bg="2">Studio</button>
+        <button class="chip" data-bg="3">Matcha Zen</button>
+        <button class="chip" data-bg="4">Neon Night</button>
+      </div>
+      <div class="sec-title">Mochi Coat</div>
+      <div class="chips" id="furChips">
+        <button class="chip active" data-fur="0">Sakura</button>
+        <button class="chip" data-fur="1">Golden</button>
+        <button class="chip" data-fur="2">Midnight</button>
+        <button class="chip" data-fur="3">Matcha</button>
+      </div>
+      <div class="row">
+        <span>Desktop Clock</span>
+        <button class="toggle" id="clockToggle">ON</button>
+      </div>
+    </div>
+    <button id="gearBtn" title="Customize Mochi">⚙️</button>
+  </div>
+
+  <canvas id="scene"></canvas>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const saved = JSON.parse(localStorage.getItem('mochi_wall_cfg') || '{"bg":0,"fur":0,"clock":true}');
+    const saveCfg = () => localStorage.setItem('mochi_wall_cfg', JSON.stringify(saved));
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('clockTime').textContent =
+        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('clockDate').textContent =
+        now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function createGlowTexture() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#7a3f1d';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 160; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(45,18,5,0.14)' : 'rgba(210,130,65,0.08)';
+        ctx.fillRect(0, Math.random() * 512, 512, 1 + Math.random() * 4);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function createMonitorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 160;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 160);
+      g.addColorStop(0, '#2b2452');
+      g.addColorStop(0.6, '#d97a6c');
+      g.addColorStop(1, '#3b243b');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 160);
+      for (let i = 0; i < 35; i++) {
+        ctx.fillStyle = `rgba(255,220,130,${0.25 + Math.random() * 0.5})`;
+        const s = 4 + Math.random() * 8;
+        ctx.fillRect(Math.random() * 256, 70 + Math.random() * 85, s, s);
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    const glowTex = createGlowTexture();
+    const canvas = document.getElementById('scene');
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setClearColor(0x000000, 0);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(0, 0.38, 5.5);
+    camera.lookAt(0, -0.05, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+    const keyLight = new THREE.DirectionalLight(0xffe6f4, 1.8);
+    keyLight.position.set(-2, 4, 4);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x88ccff, 0.9);
+    rimLight.position.set(3, 2, -3);
+    scene.add(rimLight);
+
+    const bgGroups = [];
+
+    // 0: COZY DESK
+    const cozyGroup = new THREE.Group();
+    const desk = new THREE.Mesh(
+      new THREE.PlaneGeometry(20, 10),
+      new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.55, metalness: 0.05 })
+    );
+    desk.rotation.x = -Math.PI / 2;
+    desk.position.y = -1.08;
+    cozyGroup.add(desk);
+
+    const matDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.45, 0.025, 48),
+      new THREE.MeshStandardMaterial({ color: 0xb84682, roughness: 0.85 })
+    );
+    matDisc.position.set(0, -1.065, 0);
+    cozyGroup.add(matDisc);
+
+    const mugGroup = new THREE.Group();
+    mugGroup.position.set(-2.15, -1.07, -0.2);
+    const saucer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.36, 0.07, 32),
+      new THREE.MeshStandardMaterial({ color: 0xe6dcd5, roughness: 0.35 })
+    );
+    saucer.position.y = 0.035;
+    mugGroup.add(saucer);
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.32, 0.72, 32),
+      new THREE.MeshStandardMaterial({ color: 0x9c7258, roughness: 0.45 })
+    );
+    mug.position.y = 0.4;
+    mugGroup.add(mug);
+    const handle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.045, 12, 24, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x9c7258, roughness: 0.45 })
+    );
+    handle.rotation.z = Math.PI / 2;
+    handle.position.set(-0.34, 0.42, 0);
+    mugGroup.add(handle);
+    cozyGroup.add(mugGroup);
+
+    const plantGroup = new THREE.Group();
+    plantGroup.position.set(-2.65, -1.07, -1.3);
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.25, 0.55, 24),
+      new THREE.MeshStandardMaterial({ color: 0x8f4e32, roughness: 0.8 })
+    );
+    pot.position.y = 0.275;
+    plantGroup.add(pot);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b7a48, roughness: 0.65 });
+    for (let i = 0; i < 7; i++) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), leafMat);
+      leaf.scale.set(0.55, 0.14, 1.4);
+      const a = (i / 7) * Math.PI * 2;
+      leaf.position.set(Math.cos(a) * 0.28, 0.62 + (i % 2) * 0.18, Math.sin(a) * 0.28);
+      leaf.rotation.set(-0.4, -a, 0);
+      plantGroup.add(leaf);
+    }
+    cozyGroup.add(plantGroup);
+
+    const deskTech = new THREE.Group();
+    deskTech.position.set(1.65, -1.07, -1.45);
+    deskTech.rotation.y = -0.25;
+    const stand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.6, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x22222c, roughness: 0.5 })
+    );
+    stand.position.y = 0.3;
+    deskTech.add(stand);
+    const bezel = new THREE.Mesh(
+      new THREE.BoxGeometry(2.7, 1.6, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x181822, roughness: 0.4 })
+    );
+    bezel.position.y = 1.25;
+    deskTech.add(bezel);
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.54, 1.44),
+      new THREE.MeshBasicMaterial({ map: createMonitorTexture() })
+    );
+    screenMesh.position.set(0, 1.25, 0.045);
+    deskTech.add(screenMesh);
+    const kb = new THREE.Mesh(
+      new THREE.BoxGeometry(1.45, 0.06, 0.52),
+      new THREE.MeshStandardMaterial({ color: 0x1e1e26, roughness: 0.6 })
+    );
+    kb.position.set(-0.2, 0.03, 0.85);
+    deskTech.add(kb);
+    const mouseMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0x3b3848, roughness: 0.35 })
+    );
+    mouseMesh.scale.set(0.85, 0.48, 1.35);
+    mouseMesh.position.set(0.82, 0.05, 0.85);
+    deskTech.add(mouseMesh);
+    cozyGroup.add(deskTech);
+
+    const candleGroup = new THREE.Group();
+    candleGroup.position.set(1.82, -1.07, -0.35);
+    const candleHolder = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.3, 0.05, 24),
+      new THREE.MeshStandardMaterial({ color: 0xb07c36, roughness: 0.4, metalness: 0.3 })
+    );
+    candleHolder.position.y = 0.025;
+    candleGroup.add(candleHolder);
+    const wax = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.22, 0.82, 24),
+      new THREE.MeshStandardMaterial({ color: 0xffdf9e, emissive: 0xff9933, emissiveIntensity: 0.42, roughness: 0.6 })
+    );
+    wax.position.y = 0.45;
+    candleGroup.add(wax);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.065, 0.2, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffe484 })
+    );
+    flame.position.y = 0.98;
+    candleGroup.add(flame);
+    const candleLight = new THREE.PointLight(0xffa947, 3.2, 9);
+    candleLight.position.set(0, 1.05, 0.15);
+    candleGroup.add(candleLight);
+    cozyGroup.add(candleGroup);
+
+    const bokehGeo = new THREE.BufferGeometry();
+    const bPos = new Float32Array(90 * 3);
+    for (let i = 0; i < 90; i++) {
+      bPos[i * 3] = (Math.random() - 0.5) * 14;
+      bPos[i * 3 + 1] = Math.random() * 4.5 - 0.2;
+      bPos[i * 3 + 2] = -2.8 - Math.random() * 5;
+    }
+    bokehGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    const bokehPoints = new THREE.Points(
+      bokehGeo,
+      new THREE.PointsMaterial({ map: glowTex, color: 0xffd28a, size: 0.26, transparent: true, opacity: 0.7, depthWrite: false })
+    );
+    cozyGroup.add(bokehPoints);
+    scene.add(cozyGroup);
+    bgGroups.push(cozyGroup);
+
+    // 1: CLOUD SKY
+    const skyGroup = new THREE.Group();
+    const clouds = [];
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffeef8, roughness: 0.95 });
+    for (let c = 0; c < 6; c++) {
+      const cluster = new THREE.Group();
+      for (let p = 0; p < 5; p++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.45 + Math.random() * 0.3, 16, 14), cloudMat);
+        puff.position.set((p - 2) * 0.42, Math.sin(p) * 0.18, (Math.random() - 0.5) * 0.3);
+        puff.scale.set(1.2, 0.75, 0.9);
+        cluster.add(puff);
+      }
+      cluster.position.set((c - 2.5) * 2.4, 0.4 + (c % 2) * 0.9, -3.5 - (c % 3));
+      skyGroup.add(cluster);
+      clouds.push(cluster);
+    }
+    scene.add(skyGroup);
+    bgGroups.push(skyGroup);
+
+    // 2: STUDIO
+    const studioGroup = new THREE.Group();
+    const studioFloor = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.4, 0.08, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1a1526, roughness: 0.35, metalness: 0.4 })
+    );
+    studioFloor.position.y = -1.1;
+    studioGroup.add(studioFloor);
+    const studioRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.15, 0.02, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0xff4da6 })
+    );
+    studioRing.rotation.x = Math.PI / 2;
+    studioRing.position.y = -1.05;
+    studioGroup.add(studioRing);
+    scene.add(studioGroup);
+    bgGroups.push(studioGroup);
+
+    // 3: MATCHA ZEN
+    const zenGroup = new THREE.Group();
+    const zenTray = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.4, 2.5, 0.12, 48),
+      new THREE.MeshStandardMaterial({ color: 0x3b2d23, roughness: 0.7 })
+    );
+    zenTray.position.y = -1.12;
+    zenGroup.add(zenTray);
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x4b8f5c, roughness: 0.5 });
+    [[-2.3, -1.8], [-2.0, -2.2], [2.2, -1.9], [2.5, -2.3]].forEach(([bx, bz]) => {
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 5.5, 16), bambooMat);
+      stalk.position.set(bx, 1.4, bz);
+      zenGroup.add(stalk);
+    });
+    const fireflyPoints = new THREE.Points(
+      bokehGeo,
+      new THREE.PointsMaterial({ map: glowTex, color: 0xb8ff9e, size: 0.2, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    zenGroup.add(fireflyPoints);
+    scene.add(zenGroup);
+    bgGroups.push(zenGroup);
+
+    // 4: NEON NIGHT
+    const neonGroup = new THREE.Group();
+    const grid = new THREE.GridHelper(24, 30, 0xff4da6, 0x3be8ff);
+    grid.position.y = -1.08;
+    neonGroup.add(grid);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.75, 0.03, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0x3be8ff })
+    );
+    halo.position.set(0, 0.1, -1.6);
+    neonGroup.add(halo);
+    scene.add(neonGroup);
+    bgGroups.push(neonGroup);
+
+    const FUR_PRESETS = [
+      { root: '#4f25d8', tip: '#ff4da6' },
+      { root: '#9c4e00', tip: '#ffcc55' },
+      { root: '#0c164f', tip: '#4cc9f0' },
+      { root: '#1b4d3e', tip: '#7bf1a8' },
+    ];
+
+    const furVertexShader = `
+      uniform float uShellIndex;
+      uniform float uFurLength;
+      uniform float uTime;
+      uniform vec2 uSway;
+      uniform vec3 uPartPos;
+      uniform vec3 uPartScale;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewPos;
+      varying vec3 vMochiPos;
+      void main() {
+        vUv = uv;
+        vMochiPos = position * uPartScale + uPartPos;
+        float h = uShellIndex;
+        float h2 = h * h;
+        vec3 wind = vec3(
+          sin(uTime * 2.1 + position.y * 4.2) * 0.022 + uSway.x * 0.18,
+          -0.04 + cos(uTime * 1.7 + position.x * 3.2) * 0.012,
+          uSway.y * 0.14
+        ) * h2;
+        vec3 n = normalize(normal);
+        vec3 displaced = position + n * (h * uFurLength) + wind;
+        displaced.x += sin(position.y * 12.0 + h * 2.5) * 0.012 * h2;
+        vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
+        vViewPos = -mvPosition.xyz;
+        vNormal = normalize(normalMatrix * n);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `;
+
+    const furFragmentShader = `
+      uniform float uShellIndex;
+      uniform float uDensity;
+      uniform float uClump;
+      uniform float uIsBody;
+      uniform vec3 uRootColor;
+      uniform vec3 uTipColor;
+      uniform vec3 uCandleGlow;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewPos;
+      varying vec3 vMochiPos;
+      float hash(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      void main() {
+        if (uIsBody > 0.5 && vMochiPos.z > 0.5 && uShellIndex > 0.14) {
+          float dLeft  = length(vMochiPos.xy - vec2(-0.24, 0.02));
+          float dRight = length(vMochiPos.xy - vec2( 0.24, 0.02));
+          float dNose  = length(vMochiPos.xy - vec2( 0.00,-0.09));
+          if (dLeft < 0.155 || dRight < 0.155 || dNose < 0.062) discard;
+        }
+        if (uShellIndex <= 0.001) {
+          gl_FragColor = vec4(uRootColor * 0.6, 1.0);
+          return;
+        }
+        vec2 clumpCell = floor(vUv * 32.0);
+        vec2 clumpOffset = (vec2(hash(clumpCell), hash(clumpCell + 19.3)) - 0.5) * uClump * uShellIndex * 0.025;
+        vec2 furUv = (vUv + clumpOffset) * uDensity;
+        vec2 cell = floor(furUv);
+        vec2 local = fract(furUv) - 0.5;
+        float randHeight = hash(cell);
+        float thickness = mix(0.38, 0.035, pow(uShellIndex, 0.7));
+        if (length(local) > thickness || randHeight < uShellIndex * 0.93) discard;
+
+        vec3 baseCol = mix(uRootColor, uTipColor, pow(uShellIndex, 0.72));
+        float ao = mix(0.38, 1.0, uShellIndex);
+        vec3 n = normalize(vNormal);
+        vec3 viewDir = normalize(vViewPos);
+        float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 2.4);
+        float warmSide = max(n.x, 0.0) * 0.35 * uShellIndex;
+        vec3 col = baseCol * ao + uTipColor * fresnel * 0.45 * uShellIndex + uCandleGlow * warmSide;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    const mochiGroup = new THREE.Group();
+    mochiGroup.position.y = -0.18;
+    scene.add(mochiGroup);
+
+    const shellMaterials = [];
+    const SHELLS = 50;
+
+    function addFurPart(geometry, pos, scale, isBody) {
+      for (let i = 0; i < SHELLS; i++) {
+        const mat = new THREE.ShaderMaterial({
+          vertexShader: furVertexShader,
+          fragmentShader: furFragmentShader,
+          uniforms: {
+            uShellIndex: { value: i / (SHELLS - 1) },
+            uFurLength: { value: 0.36 },
+            uDensity: { value: 230.0 },
+            uClump: { value: 0.55 },
+            uIsBody: { value: isBody ? 1.0 : 0.0 },
+            uPartPos: { value: pos.clone() },
+            uPartScale: { value: scale.clone() },
+            uTime: { value: 0 },
+            uSway: { value: new THREE.Vector2(0, 0) },
+            uRootColor: { value: new THREE.Color(FUR_PRESETS[0].root) },
+            uTipColor: { value: new THREE.Color(FUR_PRESETS[0].tip) },
+            uCandleGlow: { value: new THREE.Color(0xff9933) },
+          },
+        });
+        shellMaterials.push(mat);
+        const mesh = new THREE.Mesh(geometry, mat);
+        mesh.position.copy(pos);
+        mesh.scale.copy(scale);
+        mochiGroup.add(mesh);
+      }
+    }
+
+    addFurPart(new THREE.SphereGeometry(1, 56, 44), new THREE.Vector3(0, -0.08, 0), new THREE.Vector3(1.14, 0.88, 1.04), true);
+    addFurPart(new THREE.SphereGeometry(0.42, 32, 24), new THREE.Vector3(-0.46, 0.72, 0.04), new THREE.Vector3(0.92, 1.18, 0.85), false);
+    addFurPart(new THREE.SphereGeometry(0.42, 32, 24), new THREE.Vector3(0.46, 0.72, 0.04), new THREE.Vector3(0.92, 1.18, 0.85), false);
+
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x160a33, roughness: 0.06, metalness: 0.3 });
+    const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const noseMat = new THREE.MeshBasicMaterial({ color: 0xffa6d8 });
+    const eyes = [];
+
+    [-0.24, 0.24].forEach((x) => {
+      const eg = new THREE.Group();
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.145, 24, 24), eyeMat);
+      eye.scale.set(1, 1.15, 0.72);
+      eg.add(eye);
+      const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 12), shineMat);
+      s1.position.set(0.045, 0.055, 0.095);
+      eg.add(s1);
+      const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 10), shineMat);
+      s2.position.set(-0.04, -0.04, 0.105);
+      eg.add(s2);
+      eg.position.set(x, 0.02, 1.13);
+      mochiGroup.add(eg);
+      eyes.push(eg);
+    });
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 16), noseMat);
+    nose.scale.set(1.25, 0.85, 0.8);
+    nose.position.set(0, -0.09, 1.2);
+    mochiGroup.add(nose);
+
+    function applyState() {
+      document.body.className = 'bg-' + saved.bg;
+      bgGroups.forEach((g, idx) => { g.visible = idx === saved.bg; });
+      const f = FUR_PRESETS[saved.fur] || FUR_PRESETS[0];
+      const glowColor = saved.bg === 0 ? 0xff9933 : (saved.bg === 4 ? 0x3be8ff : 0x000000);
+      for (const m of shellMaterials) {
+        m.uniforms.uRootColor.value.set(f.root);
+        m.uniforms.uTipColor.value.set(f.tip);
+        m.uniforms.uCandleGlow.value.setHex(glowColor);
+      }
+      document.getElementById('clockBox').style.opacity = saved.clock ? '1' : '0';
+      document.getElementById('clockToggle').textContent = saved.clock ? 'ON' : 'OFF';
+      document.querySelectorAll('#bgChips .chip').forEach(c => c.classList.toggle('active', Number(c.dataset.bg) === saved.bg));
+      document.querySelectorAll('#furChips .chip').forEach(c => c.classList.toggle('active', Number(c.dataset.fur) === saved.fur));
+    }
+    applyState();
+
+    const gearBtn = document.getElementById('gearBtn');
+    const menu = document.getElementById('menu');
+    gearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      menu.classList.toggle('open');
+      gearBtn.classList.toggle('active');
+    });
+    menu.addEventListener('mousedown', (e) => e.stopPropagation());
+    document.querySelectorAll('#bgChips .chip').forEach(btn => {
+      btn.addEventListener('click', () => { saved.bg = Number(btn.dataset.bg); saveCfg(); applyState(); });
+    });
+    document.querySelectorAll('#furChips .chip').forEach(btn => {
+      btn.addEventListener('click', () => { saved.fur = Number(btn.dataset.fur); saveCfg(); applyState(); });
+    });
+    document.getElementById('clockToggle').addEventListener('click', () => {
+      saved.clock = !saved.clock; saveCfg(); applyState();
+    });
+
+    const targetLook = { x: 0, y: 0 };
+    const sway = new THREE.Vector2(0, 0);
+    let bounce = 0;
+
+    window.addEventListener('mousemove', (e) => {
+      targetLook.x = ((e.clientX / window.innerWidth) * 2 - 1) * 0.42;
+      targetLook.y = ((e.clientY / window.innerHeight) * 2 - 1) * 0.24;
+    });
+    window.addEventListener('mousedown', () => {
+      bounce = 1.0;
+      if (menu.classList.contains('open')) { menu.classList.remove('open'); gearBtn.classList.remove('active'); }
+    });
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const prevY = mochiGroup.rotation.y;
+      mochiGroup.rotation.y += (targetLook.x - mochiGroup.rotation.y) * 0.07;
+      mochiGroup.rotation.x += (targetLook.y - mochiGroup.rotation.x) * 0.07;
+
+      bounce *= 0.88;
+      const jump = Math.sin(bounce * Math.PI) * 0.35;
+      mochiGroup.position.y = -0.18 + Math.sin(t * 2.2) * 0.035 + jump;
+      mochiGroup.scale.set(1.0 + bounce * 0.12, 1.0 - bounce * 0.12, 1.0 + bounce * 0.12);
+
+      const velX = (mochiGroup.rotation.y - prevY) * 18.0;
+      sway.x += (-velX - sway.x) * 0.12;
+      sway.y += (Math.sin(t * 1.8) * 0.06 - sway.y) * 0.1;
+
+      const blink = (t % 3.8) > 3.65 ? 0.1 : 1.0;
+      eyes.forEach((eg) => { eg.scale.y += (blink - eg.scale.y) * 0.45; });
+
+      if (saved.bg === 0) {
+        candleLight.intensity = 3.0 + Math.sin(t * 11.0) * 0.35 + Math.cos(t * 17.0) * 0.2;
+        flame.scale.set(1 + Math.sin(t * 13) * 0.12, 1 + Math.cos(t * 15) * 0.18, 1);
+        bokehPoints.rotation.y = Math.sin(t * 0.12) * 0.08 + targetLook.x * 0.12;
+      } else if (saved.bg === 1) {
+        clouds.forEach((c, idx) => {
+          c.position.x += 0.003 * (idx % 2 === 0 ? 1 : 0.7);
+          if (c.position.x > 7.5) c.position.x = -7.5;
+        });
+      } else if (saved.bg === 3) {
+        fireflyPoints.position.y = Math.sin(t * 0.5) * 0.25;
+      } else if (saved.bg === 4) {
+        halo.rotation.z = t * 0.25;
+      }
+
+      for (const m of shellMaterials) {
+        m.uniforms.uTime.value = t;
+        m.uniforms.uSway.value.copy(sway);
+      }
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
